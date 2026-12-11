@@ -1,0 +1,3358 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>碧海晨光：3D 農場島嶼 RPG</title>
+  <style>
+    :root {
+      --bg-glass: rgba(15, 23, 42, 0.72);
+      --bg-glass-light: rgba(255, 255, 255, 0.12);
+      --border-glass: rgba(255, 255, 255, 0.2);
+      --accent-gold: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-sky: #38bdf8;
+      --accent-rose: #fb7185;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --font-sans: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b132b;
+      font-family: var(--font-sans);
+      color: var(--text-main);
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    /* Overlay & Glassmorphism */
+    .glass {
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Character Selection Screen */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.85) 100%);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    #start-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .title-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+      font-size: 13px;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .game-title {
+      font-size: clamp(28px, 4.2vw, 48px);
+      font-weight: 800;
+      margin: 0 0 8px;
+      text-align: center;
+      background: linear-gradient(135deg, #fff7ed 0%, #fde68a 45%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .game-subtitle {
+      font-size: 15px;
+      color: var(--text-muted);
+      margin: 0 0 26px;
+      text-align: center;
+      max-width: 680px;
+      line-height: 1.5;
+    }
+
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(230px, 290px));
+      gap: 18px;
+      margin-bottom: 24px;
+      max-width: 960px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    @media (max-width: 820px) {
+      .char-grid {
+        grid-template-columns: 1fr;
+        max-height: 58vh;
+        overflow-y: auto;
+        padding: 4px;
+      }
+    }
+
+    .char-card {
+      position: relative;
+      border-radius: 18px;
+      padding: 20px 18px;
+      cursor: pointer;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .char-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .char-card.selected {
+      border-color: var(--accent-gold);
+      background: rgba(30, 41, 59, 0.92);
+      box-shadow: 0 0 28px rgba(251, 191, 36, 0.35);
+      transform: translateY(-5px);
+    }
+
+    .char-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 34px;
+      margin-bottom: 2px;
+      box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.22);
+    }
+
+    .char-name {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .char-role {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-gold);
+      margin: 0;
+    }
+
+    .char-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .char-perks {
+      list-style: none;
+      padding: 10px 0 0;
+      margin: auto 0 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12.5px;
+      color: #a7f3d0;
+    }
+
+    .start-btn {
+      padding: 14px 40px;
+      font-size: 17px;
+      font-weight: 700;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      color: #0f172a;
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+      box-shadow: 0 8px 25px rgba(245, 158, 11, 0.45);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .start-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 12px 30px rgba(245, 158, 11, 0.6);
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      display: none;
+    }
+
+    #hud.active {
+      display: block;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    /* Top Left: Character & Gold & Level */
+    .top-left {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 310px;
+    }
+
+    .player-panel {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 16px;
+    }
+
+    .hud-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .player-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 150px;
+    }
+
+    .player-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .lvl-badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.22);
+      color: var(--accent-gold);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+
+    .xp-bar-bg {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .xp-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #34d399, #38bdf8);
+      transition: width 0.3s ease;
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .gold-text {
+      color: var(--accent-gold);
+    }
+
+    /* Quest Card */
+    .quest-panel {
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 12.5px;
+    }
+
+    .quest-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      color: #bae6fd;
+      margin-bottom: 6px;
+      cursor: pointer;
+    }
+
+    .quest-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .quest-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+    }
+
+    .quest-item.done {
+      color: var(--accent-emerald);
+      text-decoration: line-through;
+      opacity: 0.75;
+    }
+
+    /* Top Right: Time of Day, Zoom & Action Buttons */
+    .top-right {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .time-panel {
+      padding: 10px 14px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 230px;
+    }
+
+    .time-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .time-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .time-clock {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-gold);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .time-controls {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .mini-btn.active {
+      background: rgba(56, 189, 248, 0.35);
+      border-color: var(--accent-sky);
+      color: #fff;
+    }
+
+    .quick-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .action-pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #fff;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .action-pill:hover {
+      transform: translateY(-2px);
+      background: rgba(30, 41, 59, 0.92);
+    }
+
+    .zoom-pill {
+      padding: 6px 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    /* Crosshair & Context Prompt */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    }
+
+    #crosshair::before {
+      left: 6px;
+      top: 0;
+      width: 2px;
+      height: 14px;
+    }
+
+    #crosshair::after {
+      top: 6px;
+      left: 0;
+      height: 2px;
+      width: 14px;
+    }
+
+    #crosshair.highlight::before,
+    #crosshair.highlight::after {
+      background: var(--accent-gold);
+    }
+
+    #target-prompt {
+      position: absolute;
+      top: calc(50% + 22px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    #target-prompt.visible {
+      opacity: 1;
+    }
+
+    /* Fishing Alert */
+    #fishing-banner {
+      position: absolute;
+      top: 26%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 800;
+      display: none;
+      animation: pulsePop 0.55s infinite alternate;
+    }
+
+    #fishing-banner.active {
+      display: block;
+    }
+
+    @keyframes pulsePop {
+      from { transform: translateX(-50%) scale(0.97); }
+      to { transform: translateX(-50%) scale(1.06); }
+    }
+
+    /* Bottom Inventory Summary + Sub-selector + Hotbar */
+    .bottom-dock {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      max-width: 96vw;
+    }
+
+    .inv-strip {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .inv-chip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sub-selector {
+      display: none;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .sub-selector.visible {
+      display: flex;
+    }
+
+    .sub-option {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      padding: 5px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sub-option.active {
+      background: rgba(52, 211, 153, 0.35);
+      border-color: var(--accent-emerald);
+    }
+
+    .hotbar {
+      display: flex;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 18px;
+      overflow-x: auto;
+      max-width: 96vw;
+    }
+
+    .hotbar-slot {
+      position: relative;
+      min-width: 78px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .hotbar-slot:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .hotbar-slot.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.22);
+      transform: translateY(-3px);
+    }
+
+    .slot-key {
+      position: absolute;
+      top: 4px;
+      left: 6px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .slot-icon {
+      font-size: 22px;
+      line-height: 1.1;
+    }
+
+    .slot-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Controls hint bottom-left */
+    .controls-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
+      max-width: 245px;
+    }
+
+    @media (max-width: 1050px) {
+      .controls-hint {
+        display: none;
+      }
+    }
+
+    /* Toast Notifications */
+    #toast-container {
+      position: fixed;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef08a;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+      animation: toastSlide 0.25s ease;
+    }
+
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Modal: Market / Shop & Backpack */
+    #market-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 23, 0.65);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    #market-modal.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: min(760px, 95vw);
+      max-height: 86vh;
+      border-radius: 22px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding-bottom: 12px;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .close-btn {
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .close-btn:hover {
+      background: rgba(244, 63, 94, 0.55);
+    }
+
+    .modal-tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      padding: 8px 18px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-muted);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: rgba(251, 191, 36, 0.25);
+      border-color: var(--accent-gold);
+      color: #fff;
+    }
+
+    .modal-body {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+
+    .market-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .market-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .market-icon {
+      font-size: 26px;
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .market-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-buy, .btn-sell {
+      border: none;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-sell {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: #0f172a;
+    }
+
+    .btn-buy {
+      background: linear-gradient(135deg, #34d399, #059669);
+      color: #0f172a;
+    }
+
+    .btn-buy:disabled, .btn-sell:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .sell-all-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+
+    /* Pointer lock status badge */
+    #look-mode-badge {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #e2e8f0;
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Start / Character Selection Screen -->
+  <div id="start-screen">
+    <div class="title-badge">🏝️ 3D 圓形島嶼第一視角 RPG</div>
+    <h1 class="game-title">碧海晨光：農場島嶼物語</h1>
+    <p class="game-subtitle">
+      選擇你的冒險角色，以第一視角自由探索圓形海島！開墾農田、建造風車與牧場、養牛擠牛乳、養雞撿雞蛋、碼頭海釣，看著鯊魚與豪華郵輪在日夜變換的海洋環繞航行。
+    </p>
+
+    <div class="char-grid" id="char-grid"></div>
+
+    <button class="start-btn" id="start-game-btn">登島開始第一視角冒險 ▶</button>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud">
+    <div class="top-left">
+      <div class="player-panel glass hud-interactive">
+        <div class="hud-avatar" id="hud-avatar">🤠</div>
+        <div class="player-meta">
+          <div class="player-name-row">
+            <span id="hud-char-name">角色</span>
+            <span class="lvl-badge" id="hud-level">Lv.1</span>
+          </div>
+          <div class="xp-bar-bg"><div class="xp-bar-fill" id="hud-xp-fill"></div></div>
+          <div class="stats-row">
+            <span class="gold-text">🪙 <span id="hud-gold">100</span></span>
+            <span style="color:#bae6fd; font-size:12px;">🌱 田:<span id="hud-plot-count">0</span> 🐄:<span id="hud-cow-count">0</span> 🐔:<span id="hud-chicken-count">0</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="quest-panel glass hud-interactive">
+        <div class="quest-header" id="quest-toggle">
+          <span>📜 島嶼開拓目標</span>
+          <span id="quest-progress-text">0/5</span>
+        </div>
+        <ul class="quest-list" id="quest-list"></ul>
+      </div>
+    </div>
+
+    <div id="look-mode-badge" class="glass">
+      💡 點擊畫面鎖定滑鼠環視（ESC 解鎖）或按住滑鼠拖曳環視 ｜ 滾輪放大縮小
+    </div>
+
+    <div class="top-right">
+      <div class="time-panel glass hud-interactive">
+        <div class="time-top">
+          <div class="time-label">
+            <span id="time-icon">☀️</span>
+            <span id="time-phase">白天</span>
+          </div>
+          <div class="time-clock" id="time-clock">08:30</div>
+        </div>
+        <div class="time-controls">
+          <button class="mini-btn active" id="btn-time-auto" title="自動隨時間切換背景">自動</button>
+          <button class="mini-btn" data-set-time="6.2">清晨</button>
+          <button class="mini-btn" data-set-time="12.5">白天</button>
+          <button class="mini-btn" data-set-time="18.1">黃昏</button>
+          <button class="mini-btn" data-set-time="22.5">夜晚</button>
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <div class="zoom-pill glass hud-interactive">
+          <span>🔍 縮放</span>
+          <button class="mini-btn" id="btn-zoom-out">－</button>
+          <span id="zoom-val">1.0x</span>
+          <button class="mini-btn" id="btn-zoom-in">＋</button>
+        </div>
+        <button class="action-pill glass hud-interactive" id="btn-sound">🔊 音效</button>
+        <button class="action-pill glass hud-interactive" id="btn-open-market">🏪 市集買賣 (B)</button>
+      </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="target-prompt" class="glass"></div>
+    <div id="fishing-banner" class="glass" style="border-color:#fbbf24; color:#fde047;">🐟 魚上鉤了！立即點擊或按 Space 收竿！</div>
+
+    <div class="controls-hint glass">
+      <b>操作指南：</b><br />
+      • <b>W A S D</b>：移動 ｜ <b>Space</b>：跳躍/收竿<br />
+      • <b>點擊畫面 / 拖曳</b>：360° 環視<br />
+      • <b>滑鼠滾輪</b>：視角放大 / 縮小<br />
+      • <b>左鍵 / E</b>：互動、耕種、收集、建造、釣魚<br />
+      • <b>1~6</b>：切換工具 ｜ <b>B</b>：市集買賣
+    </div>
+
+    <div class="bottom-dock">
+      <div class="inv-strip glass hud-interactive" id="inv-strip"></div>
+      <div class="sub-selector glass hud-interactive" id="sub-selector"></div>
+      <div class="hotbar glass hud-interactive" id="hotbar"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Market / Shop Modal -->
+  <div id="market-modal">
+    <div class="modal-box glass">
+      <div class="modal-header">
+        <h2 class="modal-title">🏪 島嶼市集與補給站 <span style="font-size:14px; color:var(--accent-gold); margin-left:8px;">🪙 <span id="modal-gold">0</span></span></h2>
+        <button class="close-btn" id="close-market-btn">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="tab-btn active" data-tab="sell">💰 賣出農漁牧產物</button>
+        <button class="tab-btn" data-tab="buy">🛒 購買種子與動物</button>
+      </div>
+      <div class="modal-body" id="market-body"></div>
+    </div>
+  </div>
+
+  <!-- Three.js UMD (works directly via file:// without CORS module issues) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      if (typeof THREE === "undefined") {
+        alert("無法載入 Three.js（請確認網路連線正常以載入 CDN 函式庫）。");
+        return;
+      }
+
+      /* =========================================================
+         1. GAME DATA & CONFIGURATION
+         ========================================================= */
+      const ISLAND_RADIUS = 36;
+      const BEACH_RADIUS = 41.5;
+
+      const CHARACTERS = [
+        {
+          id: "aaron",
+          name: "亞倫",
+          role: "牧場騎士",
+          avatar: "🤠",
+          color: "#d97706",
+          sleeveColor: 0xd97706,
+          desc: "擅長照顧動物與規劃牧場，對乳牛和母雞特別有親和力。",
+          perks: [
+            "🐄 牛乳與雞蛋產出速度 +35%",
+            "💰 起始資金 $150 + 贈送 1 隻母雞",
+            "🌾 起始附贈小麥種子 ×3"
+          ],
+          bonuses: { animalSpeed: 1.35, cropSpeed: 1.0, fishSpeed: 1.0, fishPrice: 1.0, moveSpeed: 1.0 },
+          startGold: 150,
+          startSeeds: { wheat: 3, carrot: 1, strawberry: 0 },
+          startChicken: true
+        },
+        {
+          id: "alice",
+          name: "艾莉絲",
+          role: "森之農藝師",
+          avatar: "👩‍🌾",
+          color: "#10b981",
+          sleeveColor: 0x10b981,
+          desc: "精通土壤與植物生長節律，能讓農田更快迎來金黃豐收。",
+          perks: [
+            "🌱 所有農作物生長速度 +45%",
+            "🍓 起始附贈小麥×5、胡蘿蔔×4、草莓×2",
+            "💰 起始資金 $120"
+          ],
+          bonuses: { animalSpeed: 1.0, cropSpeed: 1.45, fishSpeed: 1.0, fishPrice: 1.0, moveSpeed: 1.05 },
+          startGold: 120,
+          startSeeds: { wheat: 5, carrot: 4, strawberry: 2 },
+          startChicken: false
+        },
+        {
+          id: "hector",
+          name: "海克特",
+          role: "碧海漁人",
+          avatar: "🧑‍✈️",
+          color: "#0ea5e9",
+          sleeveColor: 0x0284c7,
+          desc: "熟悉海流與魚群動向，在碼頭海釣總能滿載而歸。",
+          perks: [
+            "🐟 釣魚上鉤速度 +40%，魚肉售價 +40%",
+            "🏃 角色移動速度 +15%",
+            "💰 起始資金 $130 + 種子×3"
+          ],
+          bonuses: { animalSpeed: 1.0, cropSpeed: 1.0, fishSpeed: 1.4, fishPrice: 1.4, moveSpeed: 1.15 },
+          startGold: 130,
+          startSeeds: { wheat: 3, carrot: 0, strawberry: 0 },
+          startChicken: false
+        }
+      ];
+
+      const CROPS = {
+        wheat: { name: "小麥", icon: "🌾", growTime: 14, seedCost: 8, sellPrice: 22, color: 0xfacc15 },
+        carrot: { name: "胡蘿蔔", icon: "🥕", growTime: 20, seedCost: 14, sellPrice: 38, color: 0xf97316 },
+        strawberry: { name: "草莓", icon: "🍓", growTime: 26, seedCost: 22, sellPrice: 62, color: 0xf43f5e }
+      };
+
+      const PRODUCTS = {
+        wheat: { name: "小麥", icon: "🌾", sellPrice: 22 },
+        carrot: { name: "胡蘿蔔", icon: "🥕", sellPrice: 38 },
+        strawberry: { name: "草莓", icon: "🍓", sellPrice: 62 },
+        milk: { name: "新鮮牛乳", icon: "🥛", sellPrice: 48 },
+        egg: { name: "土雞蛋", icon: "🥚", sellPrice: 28 },
+        fish: { name: "鮮美魚肉", icon: "🐟", sellPrice: 40 },
+        salmon: { name: "海島鮭魚", icon: "🐠", sellPrice: 75 },
+        goldenFish: { name: "黃金鯛魚", icon: "🐡", sellPrice: 140 }
+      };
+
+      const HOTBAR_TOOLS = [
+        { id: "hand", icon: "✋", label: "互動/採收" },
+        { id: "plot", icon: "🟫", label: "蓋農田($15)" },
+        { id: "seed", icon: "🌱", label: "播種" },
+        { id: "animal", icon: "🐄", label: "養牛/養雞" },
+        { id: "build", icon: "🏡", label: "蓋建築" },
+        { id: "fish", icon: "🎣", label: "釣魚竿" }
+      ];
+
+      const SUB_OPTIONS = {
+        seed: [
+          { id: "wheat", label: "🌾 小麥" },
+          { id: "carrot", label: "🥕 胡蘿蔔" },
+          { id: "strawberry", label: "🍓 草莓" }
+        ],
+        animal: [
+          { id: "cow", label: "🐄 養乳牛 ($75)" },
+          { id: "chicken", label: "🐔 養母雞 ($40)" }
+        ],
+        build: [
+          { id: "fence", label: "🪵 木柵欄 ($10)" },
+          { id: "windmill", label: "🌬️ 風車 ($120)" },
+          { id: "barn", label: "🏚️ 紅穀倉 ($150)" }
+        ]
+      };
+
+      /* =========================================================
+         2. AUDIO SYNTHESIZER (No external audio files needed)
+         ========================================================= */
+      let soundEnabled = true;
+      let audioCtx = null;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = "sine", vol = 0.08, slideTo = null) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      }
+
+      const SFX = {
+        click: () => playTone(520, 0.07, "triangle", 0.06, 680),
+        build: () => { playTone(220, 0.1, "square", 0.06, 160); setTimeout(() => playTone(330, 0.1, "triangle", 0.06), 60); },
+        harvest: () => { playTone(580, 0.09, "sine", 0.08, 860); setTimeout(() => playTone(880, 0.12, "sine", 0.07), 70); },
+        coin: () => { playTone(987, 0.08, "sine", 0.08); setTimeout(() => playTone(1318, 0.16, "sine", 0.09), 75); },
+        splash: () => playTone(280, 0.22, "sine", 0.09, 110),
+        bite: () => { playTone(740, 0.08, "triangle", 0.1); setTimeout(() => playTone(990, 0.12, "triangle", 0.1), 90); },
+        moo: () => playTone(150, 0.42, "sawtooth", 0.05, 118),
+        cluck: () => { playTone(620, 0.06, "triangle", 0.06, 480); setTimeout(() => playTone(680, 0.07, "triangle", 0.06, 510), 80); }
+      };
+
+      /* =========================================================
+         3. GAME STATE
+         ========================================================= */
+      let selectedChar = CHARACTERS[0];
+      let gameStarted = false;
+
+      const state = {
+        gold: 100,
+        level: 1,
+        xp: 0,
+        xpNext: 100,
+        activeTool: "hand",
+        subSelection: {
+          seed: "wheat",
+          animal: "cow",
+          build: "fence"
+        },
+        seeds: { wheat: 3, carrot: 1, strawberry: 0 },
+        inventory: {
+          wheat: 0,
+          carrot: 0,
+          strawberry: 0,
+          milk: 0,
+          egg: 0,
+          fish: 0,
+          salmon: 0,
+          goldenFish: 0
+        },
+        quests: {
+          buildPlot: false,
+          harvestCrop: false,
+          collectMilk: false,
+          collectEgg: false,
+          catchFish: false,
+          sellItem: false
+        },
+        timeOfDay: 8.5, // 0..24
+        autoTime: true,
+        timeSpeed: 0.18 // ~2.2 min per 24h cycle
+      };
+
+      // World Entities Arrays
+      const farmPlots = [];
+      const cows = [];
+      const chickens = [];
+      const structures = [];
+      const sharks = [];
+      const clouds = [];
+      const smokeParticles = [];
+      const nightGlowMaterials = [];
+      const interactables = []; // For raycasting
+
+      // Fishing State
+      const fishing = {
+        state: "idle", // idle | waiting | biting
+        timer: 0,
+        bobber: null,
+        line: null,
+        targetPos: new THREE.Vector3()
+      };
+
+      /* =========================================================
+         4. THREE.JS CORE SETUP
+         ========================================================= */
+      const canvas = document.getElementById("game-canvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x9be2ff, 0.0032);
+
+      const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 600);
+      scene.add(camera);
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight(0xdff6ff, 0x3b6e35, 0.72);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff5db, 1.25);
+      sunLight.position.set(55, 80, 40);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 220;
+      const shadowBound = 55;
+      sunLight.shadow.camera.left = -shadowBound;
+      sunLight.shadow.camera.right = shadowBound;
+      sunLight.shadow.camera.top = shadowBound;
+      sunLight.shadow.camera.bottom = -shadowBound;
+      sunLight.shadow.bias = -0.0006;
+      scene.add(sunLight);
+
+      /* =========================================================
+         5. SKY DOME, SUN, MOON & STARS (Dynamic Time-of-Day)
+         ========================================================= */
+      const skyUniforms = {
+        topColor: { value: new THREE.Color(0x2563eb) },
+        bottomColor: { value: new THREE.Color(0xbae6fd) },
+        sunDir: { value: new THREE.Vector3(0.4, 0.7, 0.4).normalize() },
+        sunGlowColor: { value: new THREE.Color(0xfef08a) },
+        glowStrength: { value: 0.45 }
+      };
+
+      const skyMat = new THREE.ShaderMaterial({
+        uniforms: skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 bottomColor;
+          uniform vec3 sunDir;
+          uniform vec3 sunGlowColor;
+          uniform float glowStrength;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y * 0.95 + 0.08, 0.0, 1.0);
+            vec3 col = mix(bottomColor, topColor, pow(h, 0.65));
+            float sunAmt = max(dot(dir, normalize(sunDir)), 0.0);
+            col += sunGlowColor * pow(sunAmt, 12.0) * glowStrength;
+            col += sunGlowColor * pow(sunAmt, 90.0) * glowStrength * 1.4;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const skyDome = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 24), skyMat);
+      scene.add(skyDome);
+
+      // Sun & Moon Visuals
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(10, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfff3a1 })
+      );
+      scene.add(sunMesh);
+
+      const moonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(7.5, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      scene.add(moonMesh);
+
+      // Starfield for Night
+      const starCount = 650;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.random() * 0.85 + 0.12);
+        const r = 320;
+        starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = r * Math.cos(phi);
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, transparent: true, opacity: 0 });
+      const stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+
+      // Fluffy 3D Clouds
+      function createClouds() {
+        const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+        for (let i = 0; i < 12; i++) {
+          const g = new THREE.Group();
+          const puffs = 3 + Math.floor(Math.random() * 3);
+          for (let p = 0; p < puffs; p++) {
+            const puff = new THREE.Mesh(new THREE.SphereGeometry(3.2 + Math.random() * 2.5, 10, 10), cloudMat);
+            puff.position.set((p - puffs / 2) * 3.8, Math.random() * 1.4, (Math.random() - 0.5) * 2.5);
+            puff.scale.y = 0.68;
+            g.add(puff);
+          }
+          const angle = (i / 12) * Math.PI * 2;
+          const dist = 75 + Math.random() * 110;
+          g.position.set(Math.cos(angle) * dist, 48 + Math.random() * 22, Math.sin(angle) * dist);
+          g.userData = { angle, dist, speed: 0.012 + Math.random() * 0.015, y: g.position.y };
+          scene.add(g);
+          clouds.push(g);
+        }
+      }
+      createClouds();
+
+      /* =========================================================
+         6. PROCEDURAL TEXTURES & CIRCULAR ISLAND + OCEAN
+         ========================================================= */
+      function makeGrassTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#5fb854";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 1600; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? "rgba(120, 210, 95, 0.25)" : "rgba(62, 138, 52, 0.25)";
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(12, 12);
+        return tex;
+      }
+
+      // Ocean Plane with gentle vertex waves
+      const oceanGeo = new THREE.PlaneGeometry(760, 760, 72, 72);
+      oceanGeo.rotateX(-Math.PI / 2);
+      const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
+      for (let i = 0; i < oceanBaseY.length; i++) {
+        oceanBaseY[i] = oceanGeo.attributes.position.getY(i);
+      }
+      const oceanMat = new THREE.MeshPhongMaterial({
+        color: 0x0ea5e9,
+        specular: 0xdbeafe,
+        shininess: 85,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.92
+      });
+      const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+      oceanMesh.position.y = -0.35;
+      oceanMesh.receiveShadow = true;
+      scene.add(oceanMesh);
+
+      // Circular Island: Sandy Beach + Lush Grass Plateau
+      const islandGroup = new THREE.Group();
+      scene.add(islandGroup);
+
+      const sandGeo = new THREE.CylinderGeometry(BEACH_RADIUS, BEACH_RADIUS + 4.5, 2.6, 64);
+      const sandMat = new THREE.MeshLambertMaterial({ color: 0xf1d592 });
+      const sandMesh = new THREE.Mesh(sandGeo, sandMat);
+      sandMesh.position.y = -0.85;
+      sandMesh.receiveShadow = true;
+      islandGroup.add(sandMesh);
+
+      const grassGeo = new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS + 1.8, 1.8, 64);
+      const grassMat = new THREE.MeshLambertMaterial({ map: makeGrassTexture() });
+      const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+      grassMesh.position.y = 0.0;
+      grassMesh.receiveShadow = true;
+      islandGroup.add(grassMesh);
+
+      // Central Stone Plaza & Pathways
+      const plazaMat = new THREE.MeshLambertMaterial({ color: 0xd6d3d1 });
+      const plaza = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.8, 0.14, 32), plazaMat);
+      plaza.position.set(0, 0.92, 0);
+      plaza.receiveShadow = true;
+      islandGroup.add(plaza);
+
+      // Wooden path to Fishing Pier (z = 5 to z = 34)
+      const pathMat = new THREE.MeshLambertMaterial({ color: 0xb08968 });
+      const pierPath = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 29), pathMat);
+      pierPath.position.set(0, 0.92, 19.5);
+      pierPath.receiveShadow = true;
+      islandGroup.add(pierPath);
+
+      // Wooden Fishing Pier extending over the ocean (z = 33.5 to z = 48.5)
+      const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 16), new THREE.MeshLambertMaterial({ color: 0x9c6644 }));
+      pierDeck.position.set(0, 1.05, 41);
+      pierDeck.castShadow = true;
+      pierDeck.receiveShadow = true;
+      islandGroup.add(pierDeck);
+
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x7f5539 });
+      for (let z = 34; z <= 48; z += 3.5) {
+        for (const x of [-2.0, 2.0]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.7, 8), postMat);
+          post.position.set(x, 0.3, z);
+          post.castShadow = true;
+          islandGroup.add(post);
+        }
+      }
+
+      function createNightLamp(x, y, z) {
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.4, 8), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+        pole.position.y = 1.2;
+        g.add(pole);
+        const bulbMat = new THREE.MeshStandardMaterial({
+          color: 0xfef3c7,
+          emissive: 0xfbbf24,
+          emissiveIntensity: 0.15
+        });
+        nightGlowMaterials.push(bulbMat);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), bulbMat);
+        bulb.position.y = 2.5;
+        g.add(bulb);
+        g.position.set(x, y, z);
+        scene.add(g);
+        return g;
+      }
+      createNightLamp(-1.9, 1.2, 48.2);
+      createNightLamp(1.9, 1.2, 48.2);
+      createNightLamp(-4.5, 0.9, -4.5);
+      createNightLamp(4.5, 0.9, -4.5);
+
+      /* =========================================================
+         7. STARTER ISLAND LANDMARKS (Farmhouse, Market Stall, Trees)
+         ========================================================= */
+      function buildFarmhouse(x, z) {
+        const g = new THREE.Group();
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.6, 5.2), new THREE.MeshLambertMaterial({ color: 0xfef3c7 }));
+        wall.position.y = 1.8;
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        g.add(wall);
+
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(4.9, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+        roof.position.y = 4.9;
+        roof.rotation.y = Math.PI / 4;
+        roof.castShadow = true;
+        g.add(roof);
+
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.1, 0.15), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+        door.position.set(0, 1.05, 2.62);
+        g.add(door);
+
+        const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0xfbbf24, emissiveIntensity: 0.05 });
+        nightGlowMaterials.push(winMat);
+        for (const wx of [-1.8, 1.8]) {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.16), winMat);
+          win.position.set(wx, 2.1, 2.62);
+          g.add(win);
+        }
+        g.position.set(x, 0.9, z);
+        g.rotation.y = 0.4;
+        scene.add(g);
+      }
+      buildFarmhouse(-14, -12);
+
+      // Market Stall (Interactable to sell/buy!)
+      function buildMarketStall(x, z) {
+        const g = new THREE.Group();
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.25, 2.0), new THREE.MeshLambertMaterial({ color: 0xb45309 }));
+        counter.position.y = 0.625;
+        counter.castShadow = true;
+        counter.receiveShadow = true;
+        g.add(counter);
+
+        for (const px of [-2.0, 2.0]) {
+          for (const pz of [-0.8, 0.8]) {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.0, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+            p.position.set(px, 1.5, pz);
+            g.add(p);
+          }
+        }
+
+        // Striped Awning
+        for (let i = 0; i < 5; i++) {
+          const stripe = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.15, 2.4),
+            new THREE.MeshLambertMaterial({ color: i % 2 === 0 ? 0xef4444 : 0xffffff })
+          );
+          stripe.position.set(-1.9 + i * 0.95, 3.05, 0.05);
+          stripe.rotation.x = 0.18;
+          stripe.castShadow = true;
+          g.add(stripe);
+        }
+
+        // Friendly Merchant NPC
+        const npcBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.46, 1.1, 10), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
+        npcBody.position.set(0, 1.4, -0.3);
+        g.add(npcBody);
+        const npcHead = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
+        npcHead.position.set(0, 2.15, -0.3);
+        g.add(npcHead);
+
+        // Crates on counter
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.6), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
+        crate.position.set(-1.2, 1.45, 0.3);
+        g.add(crate);
+
+        g.position.set(x, 0.9, z);
+        g.userData = { interactType: "market", label: "島嶼市集 (點擊買賣)" };
+        scene.add(g);
+        interactables.push(g);
+      }
+      buildMarketStall(0, -10.5);
+
+      // Decorative Trees & Palm Trees around island perimeter
+      function spawnTree(x, z, isPalm = false) {
+        const g = new THREE.Group();
+        if (isPalm) {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 4.6, 8), new THREE.MeshLambertMaterial({ color: 0x92400e }));
+          trunk.position.y = 2.3;
+          trunk.rotation.z = 0.12;
+          trunk.castShadow = true;
+          g.add(trunk);
+          const leafMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+          for (let i = 0; i < 6; i++) {
+            const frond = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.2, 5), leafMat);
+            const ang = (i / 6) * Math.PI * 2;
+            frond.position.set(Math.cos(ang) * 1.1 - 0.25, 4.5, Math.sin(ang) * 1.1);
+            frond.rotation.z = -Math.PI / 2.4;
+            frond.rotation.y = -ang;
+            frond.castShadow = true;
+            g.add(frond);
+          }
+        } else {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 2.2, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+          trunk.position.y = 1.1;
+          trunk.castShadow = true;
+          g.add(trunk);
+          const leaves1 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.8, 7), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
+          leaves1.position.y = 2.8;
+          leaves1.castShadow = true;
+          g.add(leaves1);
+          const leaves2 = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2.3, 7), new THREE.MeshLambertMaterial({ color: 0x22c55e }));
+          leaves2.position.y = 4.1;
+          leaves2.castShadow = true;
+          g.add(leaves2);
+        }
+        g.position.set(x, 0.88, z);
+        scene.add(g);
+      }
+
+      const treeSpots = [
+        [-25, -18, false], [-28, -5, false], [-24, 15, true], [-18, 26, true],
+        [24, -18, false], [29, -4, false], [26, 16, true], [17, 27, true],
+        [14, -25, false], [-10, -28, false], [21, -24, true], [-29, 8, false]
+      ];
+      treeSpots.forEach(([x, z, palm]) => spawnTree(x, z, palm));
+
+      /* =========================================================
+         8. SHARKS & LUXURY CRUISE SHIP CIRCLING THE ISLAND
+         ========================================================= */
+      function createSharks() {
+        const sharkMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+        const bellyMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+        for (let i = 0; i < 4; i++) {
+          const shark = new THREE.Group();
+
+          // Streamlined body
+          const body = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.4, 10), sharkMat);
+          body.rotation.x = Math.PI / 2;
+          body.scale.set(0.85, 1.0, 0.75);
+          shark.add(body);
+
+          const belly = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), bellyMat);
+          belly.scale.set(0.9, 0.5, 2.2);
+          belly.position.set(0, -0.2, 0.1);
+          shark.add(belly);
+
+          // Iconic tall Dorsal Fin above water
+          const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.45, 4), sharkMat);
+          dorsal.position.set(0, 0.85, -0.2);
+          dorsal.rotation.x = -0.28;
+          dorsal.scale.z = 0.35;
+          shark.add(dorsal);
+
+          // Articulated Tail Fin
+          const tailPivot = new THREE.Group();
+          tailPivot.position.set(0, 0, -2.0);
+          const tailFin = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.5, 4), sharkMat);
+          tailFin.rotation.x = -Math.PI / 2;
+          tailFin.scale.set(0.25, 1, 1.2);
+          tailFin.position.z = -0.6;
+          tailPivot.add(tailFin);
+          shark.add(tailPivot);
+
+          // Wake ring
+          const wake = new THREE.Mesh(
+            new THREE.RingGeometry(0.6, 1.25, 16),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+          );
+          wake.rotation.x = -Math.PI / 2;
+          wake.position.y = 0.08;
+          shark.add(wake);
+
+          const radius = 49 + i * 5.2;
+          const angle = (i / 4) * Math.PI * 2;
+          const dir = i % 2 === 0 ? 1 : -1;
+          shark.userData = {
+            radius,
+            angle,
+            speed: (0.14 + i * 0.025) * dir,
+            tailPivot,
+            dir
+          };
+          shark.position.set(Math.cos(angle) * radius, -0.32, Math.sin(angle) * radius);
+          scene.add(shark);
+          sharks.push(shark);
+        }
+      }
+      createSharks();
+
+      // Luxury Cruise Ship circling the island
+      const cruiseShip = new THREE.Group();
+      function createCruiseShip() {
+        const hullMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+        const stripeMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+        const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0xfde047, emissiveIntensity: 0.1 });
+        nightGlowMaterials.push(glassMat);
+
+        // Lower Hull
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 26), hullMat);
+        hull.position.y = 1.1;
+        hull.castShadow = true;
+        cruiseShip.add(hull);
+
+        // Bow (pointed front along +Z)
+        const bow = new THREE.Mesh(new THREE.ConeGeometry(4.8, 7.5, 4), hullMat);
+        bow.rotation.x = Math.PI / 2;
+        bow.rotation.y = Math.PI / 4;
+        bow.scale.set(0.95, 1.0, 0.45);
+        bow.position.set(0, 1.2, 16.5);
+        cruiseShip.add(bow);
+
+        // Red waterline stripe
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.55, 26.2), stripeMat);
+        stripe.position.y = 2.6;
+        cruiseShip.add(stripe);
+
+        // 3 Passenger Decks
+        for (let d = 0; d < 3; d++) {
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(6.2 - d * 0.6, 1.7, 22 - d * 3.2), whiteMat);
+          deck.position.set(0, 3.7 + d * 1.7, -0.5 * d);
+          deck.castShadow = true;
+          cruiseShip.add(deck);
+
+          // Glowing Window Strips
+          const winStrip = new THREE.Mesh(new THREE.BoxGeometry(6.3 - d * 0.6, 0.55, 20.5 - d * 3.2), glassMat);
+          winStrip.position.set(0, 3.8 + d * 1.7, -0.5 * d);
+          cruiseShip.add(winStrip);
+        }
+
+        // Bridge
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.4, 3.2), whiteMat);
+        bridge.position.set(0, 8.8, 5.2);
+        cruiseShip.add(bridge);
+
+        // Twin Smokestacks
+        for (const fz of [-1.5, -5.5]) {
+          const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 3.4, 12), stripeMat);
+          funnel.position.set(0, 9.8, fz);
+          cruiseShip.add(funnel);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.5, 12), hullMat);
+          cap.position.set(0, 11.4, fz);
+          cruiseShip.add(cap);
+        }
+
+        // Ship Wake
+        const wake = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.5, 18),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.38, side: THREE.DoubleSide })
+        );
+        wake.rotation.x = -Math.PI / 2;
+        wake.position.set(0, 0.06, -21);
+        cruiseShip.add(wake);
+
+        cruiseShip.userData = { radius: 86, angle: 0.5, speed: 0.065, smokeTimer: 0 };
+        cruiseShip.position.set(Math.cos(0.5) * 86, -0.4, Math.sin(0.5) * 86);
+        scene.add(cruiseShip);
+      }
+      createCruiseShip();
+
+      /* =========================================================
+         9. FARMING, ANIMALS & STRUCTURES SYSTEM
+         ========================================================= */
+      function getWindmillCount() {
+        return structures.filter((s) => s.type === "windmill").length;
+      }
+
+      function getBarnCount() {
+        return structures.filter((s) => s.type === "barn").length;
+      }
+
+      function createFarmPlot(x, z) {
+        const g = new THREE.Group();
+        const border = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 3.2), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+        border.position.y = 0.12;
+        border.receiveShadow = true;
+        g.add(border);
+
+        const soilMat = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
+        const soil = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.28, 2.85), soilMat);
+        soil.position.y = 0.14;
+        soil.receiveShadow = true;
+        g.add(soil);
+
+        const cropGroup = new THREE.Group();
+        cropGroup.position.y = 0.3;
+        g.add(cropGroup);
+
+        g.position.set(x, 0.88, z);
+
+        const plot = {
+          type: "plot",
+          group: g,
+          soilMat,
+          cropGroup,
+          x,
+          z,
+          cropId: null,
+          progress: 0,
+          watered: false,
+          ripe: false
+        };
+        g.userData = { interactType: "plot", plotRef: plot };
+        scene.add(g);
+        interactables.push(g);
+        farmPlots.push(plot);
+        updateCountsHUD();
+        return plot;
+      }
+
+      function rebuildCropVisuals(plot) {
+        while (plot.cropGroup.children.length > 0) {
+          plot.cropGroup.remove(plot.cropGroup.children[0]);
+        }
+        if (!plot.cropId) return;
+        const cfg = CROPS[plot.cropId];
+        const ratio = Math.min(1, plot.progress);
+        const h = 0.22 + ratio * 0.95;
+
+        for (let ix = -1; ix <= 1; ix++) {
+          for (let iz = -1; iz <= 1; iz++) {
+            const stem = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.05, 0.08, h, 6),
+              new THREE.MeshLambertMaterial({ color: plot.ripe ? cfg.color : 0x22c55e })
+            );
+            stem.position.set(ix * 0.72, h / 2, iz * 0.72);
+            stem.castShadow = true;
+            plot.cropGroup.add(stem);
+
+            if (ratio > 0.55) {
+              const fruit = new THREE.Mesh(
+                new THREE.SphereGeometry(plot.ripe ? 0.2 : 0.12, 8, 8),
+                new THREE.MeshLambertMaterial({ color: plot.ripe ? cfg.color : 0x4ade80 })
+              );
+              fruit.position.set(ix * 0.72, h + 0.05, iz * 0.72);
+              plot.cropGroup.add(fruit);
+            }
+          }
+        }
+      }
+
+      function createCow(x, z) {
+        const g = new THREE.Group();
+        const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const blackMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const pinkMat = new THREE.MeshLambertMaterial({ color: 0xf9a8d4 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 1.75), whiteMat);
+        body.position.y = 0.95;
+        body.castShadow = true;
+        g.add(body);
+
+        // Spots
+        const spot1 = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.5, 0.55), blackMat);
+        spot1.position.set(0, 1.05, 0.2);
+        g.add(spot1);
+        const spot2 = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.4, 0.45), blackMat);
+        spot2.position.set(0, 0.85, -0.5);
+        g.add(spot2);
+
+        // Head
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.72), whiteMat);
+        head.position.set(0, 1.25, 1.12);
+        head.castShadow = true;
+        g.add(head);
+
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.25), pinkMat);
+        snout.position.set(0, 1.08, 1.52);
+        g.add(snout);
+
+        for (const hx of [-0.26, 0.26]) {
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 6), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
+          horn.position.set(hx, 1.68, 1.05);
+          g.add(horn);
+        }
+
+        // 4 Legs
+        for (const lx of [-0.36, 0.36]) {
+          for (const lz of [-0.62, 0.62]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, 0.24), whiteMat);
+            leg.position.set(lx, 0.32, lz);
+            leg.castShadow = true;
+            g.add(leg);
+          }
+        }
+
+        // Ready Milk Indicator (Floating White Milk Bottle)
+        const milkIcon = new THREE.Group();
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.22, 0.55, 10),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbae6fd, emissiveIntensity: 0.75 })
+        );
+        milkIcon.add(bottle);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.14, 8), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+        cap.position.y = 0.32;
+        milkIcon.add(cap);
+        milkIcon.position.set(0, 2.35, 0.2);
+        milkIcon.visible = false;
+        g.add(milkIcon);
+
+        g.position.set(x, 0.9, z);
+        const cow = {
+          group: g,
+          milkIcon,
+          x,
+          z,
+          homeX: x,
+          homeZ: z,
+          dirAngle: Math.random() * Math.PI * 2,
+          walkTimer: 2 + Math.random() * 3,
+          milkTimer: 0,
+          milkReady: false
+        };
+        g.userData = { interactType: "cow", cowRef: cow };
+        scene.add(g);
+        interactables.push(g);
+        cows.push(cow);
+        updateCountsHUD();
+        return cow;
+      }
+
+      function createChicken(x, z) {
+        const g = new THREE.Group();
+        const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const redMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+        const beakMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.66), whiteMat);
+        body.position.y = 0.42;
+        body.castShadow = true;
+        g.add(body);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), whiteMat);
+        head.position.set(0, 0.72, 0.25);
+        g.add(head);
+
+        const comb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.24), redMat);
+        comb.position.set(0, 0.94, 0.25);
+        g.add(comb);
+
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4), beakMat);
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.68, 0.48);
+        g.add(beak);
+
+        for (const lx of [-0.14, 0.14]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.08), beakMat);
+          leg.position.set(lx, 0.12, 0);
+          g.add(leg);
+        }
+
+        // Floating Golden Egg Indicator when Egg is laid
+        const eggMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 12, 12),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.65 })
+        );
+        eggMesh.scale.set(0.88, 1.25, 0.88);
+        eggMesh.position.set(0.45, 0.28, -0.35);
+        eggMesh.visible = false;
+        g.add(eggMesh);
+
+        g.position.set(x, 0.9, z);
+        const chicken = {
+          group: g,
+          eggMesh,
+          x,
+          z,
+          homeX: x,
+          homeZ: z,
+          dirAngle: Math.random() * Math.PI * 2,
+          walkTimer: 1.5 + Math.random() * 2.5,
+          eggTimer: 0,
+          eggReady: false
+        };
+        g.userData = { interactType: "chicken", chickenRef: chicken };
+        scene.add(g);
+        interactables.push(g);
+        chickens.push(chicken);
+        updateCountsHUD();
+        return chicken;
+      }
+
+      function createStructure(type, x, z, rotY = 0) {
+        const g = new THREE.Group();
+        let windmillBlades = null;
+
+        if (type === "fence") {
+          const mat = new THREE.MeshLambertMaterial({ color: 0xa16207 });
+          for (const px of [-1.1, 1.1]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.15, 0.22), mat);
+            post.position.set(px, 0.57, 0);
+            post.castShadow = true;
+            g.add(post);
+          }
+          for (const ry of [0.35, 0.82]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 0.12), mat);
+            rail.position.set(0, ry, 0);
+            rail.castShadow = true;
+            g.add(rail);
+          }
+        } else if (type === "windmill") {
+          const tower = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.1, 1.8, 6.2, 8),
+            new THREE.MeshLambertMaterial({ color: 0xf5f5f4 })
+          );
+          tower.position.y = 3.1;
+          tower.castShadow = true;
+          g.add(tower);
+
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(1.45, 1.6, 8), new THREE.MeshLambertMaterial({ color: 0xb91c1c }));
+          cap.position.y = 7.0;
+          cap.castShadow = true;
+          g.add(cap);
+
+          windmillBlades = new THREE.Group();
+          windmillBlades.position.set(0, 5.4, 1.25);
+          const sailMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+          const woodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+          for (let i = 0; i < 4; i++) {
+            const arm = new THREE.Group();
+            arm.rotation.z = (i * Math.PI) / 2;
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.2, 0.14), woodMat);
+            beam.position.y = 1.6;
+            arm.add(beam);
+            const sail = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.4, 0.05), sailMat);
+            sail.position.set(0.45, 1.8, 0.05);
+            arm.add(sail);
+            windmillBlades.add(arm);
+          }
+          g.add(windmillBlades);
+        } else if (type === "barn") {
+          const body = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.4, 4.4), new THREE.MeshLambertMaterial({ color: 0xb91c1c }));
+          body.position.y = 1.7;
+          body.castShadow = true;
+          body.receiveShadow = true;
+          g.add(body);
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.2, 4), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+          roof.position.y = 4.5;
+          roof.rotation.y = Math.PI / 4;
+          roof.castShadow = true;
+          g.add(roof);
+          const door = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.3, 0.16), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+          door.position.set(0, 1.15, 2.22);
+          g.add(door);
+        }
+
+        g.position.set(x, 0.9, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+        structures.push({ type, group: g, blades: windmillBlades, x, z, timer: 0 });
+      }
+
+      /* =========================================================
+         10. PLACEMENT GHOST PREVIEW & FIRST-PERSON HELD TOOL
+         ========================================================= */
+      const ghostMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.4, 3.2),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, wireframe: true, transparent: true, opacity: 0.8 })
+      );
+      ghostMesh.visible = false;
+      scene.add(ghostMesh);
+
+      // First-Person Held Tool attached to camera (bottom right)
+      const heldGroup = new THREE.Group();
+      heldGroup.position.set(0.42, -0.34, -0.62);
+      camera.add(heldGroup);
+
+      const handSleeve = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 0.35),
+        new THREE.MeshLambertMaterial({ color: 0xd97706 })
+      );
+      handSleeve.position.set(0, -0.08, 0.12);
+      heldGroup.add(handSleeve);
+
+      const handMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 10, 10),
+        new THREE.MeshLambertMaterial({ color: 0xfde68a })
+      );
+      handMesh.position.set(0, -0.05, -0.05);
+      heldGroup.add(handMesh);
+
+      const toolStick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8),
+        new THREE.MeshLambertMaterial({ color: 0x92400e })
+      );
+      toolStick.rotation.x = -Math.PI / 3;
+      toolStick.position.set(-0.02, 0.1, -0.2);
+      heldGroup.add(toolStick);
+
+      const toolTip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.06, 0.12),
+        new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+      );
+      toolTip.position.set(-0.02, 0.25, -0.43);
+      heldGroup.add(toolTip);
+
+      let toolSwing = 0;
+
+      function updateHeldToolVisual() {
+        const t = state.activeTool;
+        handSleeve.material.color.setHex(selectedChar.sleeveColor);
+        if (t === "hand") {
+          toolStick.visible = false;
+          toolTip.visible = false;
+        } else if (t === "fish") {
+          toolStick.visible = true;
+          toolStick.scale.set(0.7, 1.8, 0.7);
+          toolStick.material.color.setHex(0xd97706);
+          toolTip.visible = true;
+          toolTip.material.color.setHex(0xef4444);
+          toolTip.scale.set(0.4, 1.2, 0.4);
+        } else if (t === "seed") {
+          toolStick.visible = false;
+          toolTip.visible = true;
+          toolTip.material.color.setHex(0x22c55e);
+          toolTip.scale.set(1.0, 1.8, 1.0);
+        } else {
+          toolStick.visible = true;
+          toolStick.scale.set(1, 1, 1);
+          toolStick.material.color.setHex(0x92400e);
+          toolTip.visible = true;
+          toolTip.material.color.setHex(t === "plot" ? 0x94a3b8 : 0xfbbf24);
+          toolTip.scale.set(1, 1, 1);
+        }
+      }
+
+      /* =========================================================
+         11. FIRST-PERSON PLAYER CONTROLLER, LOOK AROUND & ZOOM
+         ========================================================= */
+      const player = {
+        x: 0,
+        y: 0.9,
+        z: 10,
+        vy: 0,
+        yaw: 0, // looking toward -Z (market & farmhouse)
+        pitch: -0.05,
+        eyeHeight: 1.75,
+        grounded: true,
+        bobPhase: 0,
+        fov: 65,
+        targetFov: 65
+      };
+
+      const keys = {};
+      let isPointerLocked = false;
+      let isDraggingLook = false;
+      let dragMoved = false;
+      let lastMouseX = 0;
+      let lastMouseY = 0;
+
+      document.addEventListener("pointerlockchange", () => {
+        isPointerLocked = document.pointerLockElement === canvas;
+        const badge = document.getElementById("look-mode-badge");
+        if (badge) {
+          badge.textContent = isPointerLocked
+            ? "🎯 滑鼠已鎖定環視中（按 ESC 顯示游標 ｜ 滾輪放大縮小）"
+            : "💡 點擊畫面鎖定滑鼠環視（ESC 解鎖）或按住滑鼠拖曳環視 ｜ 滾輪放大縮小";
+        }
+      });
+
+      canvas.addEventListener("mousedown", (e) => {
+        if (!gameStarted || isMarketOpen()) return;
+        isDraggingLook = true;
+        dragMoved = false;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        if (!isPointerLocked && canvas.requestPointerLock) {
+          try {
+            canvas.requestPointerLock();
+          } catch (_) {}
+        }
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!gameStarted || isMarketOpen()) return;
+        if (isPointerLocked) {
+          player.yaw -= e.movementX * 0.0024;
+          player.pitch -= e.movementY * 0.0022;
+        } else if (isDraggingLook) {
+          const dx = e.clientX - lastMouseX;
+          const dy = e.clientY - lastMouseY;
+          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragMoved = true;
+          player.yaw -= dx * 0.0045;
+          player.pitch -= dy * 0.004;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+        }
+        player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+      });
+
+      window.addEventListener("mouseup", (e) => {
+        if (!gameStarted || isMarketOpen()) return;
+        if (e.button === 0 && !dragMoved) {
+          performPrimaryAction();
+        }
+        isDraggingLook = false;
+      });
+
+      // Zoom with Mouse Wheel
+      window.addEventListener("wheel", (e) => {
+        if (!gameStarted || isMarketOpen()) return;
+        adjustZoom(e.deltaY > 0 ? 5 : -5);
+      }, { passive: true });
+
+      function adjustZoom(deltaFov) {
+        player.targetFov = Math.max(24, Math.min(88, player.targetFov + deltaFov));
+        const zoomFactor = (65 / player.targetFov).toFixed(1);
+        document.getElementById("zoom-val").textContent = `${zoomFactor}x`;
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.code] = true;
+        if (!gameStarted) return;
+
+        if (e.code === "KeyB") {
+          toggleMarketModal();
+          return;
+        }
+        if (isMarketOpen()) {
+          if (e.code === "Escape") closeMarketModal();
+          return;
+        }
+
+        if (e.code === "KeyE") {
+          performPrimaryAction();
+        } else if (e.code === "Space") {
+          if (fishing.state === "biting") {
+            performPrimaryAction();
+          } else if (player.grounded) {
+            player.vy = 6.2;
+            player.grounded = false;
+          }
+        } else if (e.key >= "1" && e.key <= "6") {
+          const idx = parseInt(e.key, 10) - 1;
+          if (HOTBAR_TOOLS[idx]) selectTool(HOTBAR_TOOLS[idx].id);
+        } else if (e.code === "Equal" || e.code === "NumpadAdd") {
+          adjustZoom(-6);
+        } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
+          adjustZoom(6);
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keys[e.code] = false;
+      });
+
+      function isOnPier(x, z) {
+        return Math.abs(x) <= 2.15 && z >= 32.5 && z <= 48.2;
+      }
+
+      function isWalkable(x, z) {
+        const r = Math.hypot(x, z);
+        if (r <= ISLAND_RADIUS - 0.8) return true;
+        if (isOnPier(x, z)) return true;
+        return false;
+      }
+
+      function getGroundHeight(x, z) {
+        return isOnPier(x, z) ? 1.22 : 0.9;
+      }
+
+      /* =========================================================
+         12. RAYCASTING & INTERACTION LOGIC
+         ========================================================= */
+      const raycaster = new THREE.Raycaster();
+      const centerNDC = new THREE.Vector2(0, 0);
+      let currentTarget = null;
+
+      function updateTargetRay() {
+        if (!gameStarted) return;
+        raycaster.setFromCamera(centerNDC, camera);
+        currentTarget = null;
+        ghostMesh.visible = false;
+
+        const promptEl = document.getElementById("target-prompt");
+        const crosshairEl = document.getElementById("crosshair");
+        let promptText = "";
+
+        // 1. Check fishing state first
+        if (fishing.state === "waiting") {
+          promptText = "🎣 等待魚兒上鉤中...（點擊可收回釣竿）";
+        } else if (fishing.state === "biting") {
+          promptText = "🐟 快！點擊或按 Space 收竿！";
+        } else if (state.activeTool === "fish") {
+          const waterHits = raycaster.intersectObject(oceanMesh);
+          if (waterHits.length > 0 && waterHits[0].distance < 22) {
+            currentTarget = { kind: "water", point: waterHits[0].point };
+            promptText = "🎣 [點擊] 拋出釣竿釣魚";
+          } else {
+            promptText = "🌊 請走到碼頭或海邊並瞄準海面拋竿";
+          }
+        } else if (state.activeTool === "plot" || state.activeTool === "animal" || state.activeTool === "build") {
+          const hits = raycaster.intersectObject(grassMesh);
+          if (hits.length > 0 && hits[0].distance < 18) {
+            const p = hits[0].point;
+            const r = Math.hypot(p.x, p.z);
+            const nearMarket = Math.hypot(p.x - 0, p.z - (-10.5)) < 4.5;
+            const nearHouse = Math.hypot(p.x - (-14), p.z - (-12)) < 5.5;
+            const valid = r > 5.8 && r < ISLAND_RADIUS - 3.0 && !nearMarket && !nearHouse;
+            ghostMesh.visible = true;
+            ghostMesh.position.set(Math.round(p.x * 2) / 2, 1.08, Math.round(p.z * 2) / 2);
+            ghostMesh.material.color.setHex(valid ? 0x4ade80 : 0xef4444);
+            currentTarget = { kind: "ground", point: ghostMesh.position.clone(), valid };
+
+            if (!valid) {
+              promptText = "⚠️ 請選擇島上草地空曠處建造（避開廣場與海岸）";
+            } else if (state.activeTool === "plot") {
+              promptText = "🟫 [點擊] 開墾農田 ($15)";
+            } else if (state.activeTool === "animal") {
+              const sub = state.subSelection.animal;
+              promptText = sub === "cow" ? "🐄 [點擊] 放置乳牛 ($75)" : "🐔 [點擊] 放置母雞 ($40)";
+            } else {
+              const sub = state.subSelection.build;
+              const labels = { fence: "🪵 [點擊] 建造木柵欄 ($10)", windmill: "🌬️ [點擊] 建造風車 ($120)", barn: "🏚️ [點擊] 建造紅穀倉 ($150)" };
+              promptText = labels[sub];
+            }
+          }
+        } else {
+          // Hand or Seed tool: raycast interactables
+          const hits = raycaster.intersectObjects(interactables, true);
+          if (hits.length > 0 && hits[0].distance < 10) {
+            let obj = hits[0].object;
+            while (obj && !obj.userData.interactType) obj = obj.parent;
+            if (obj) {
+              const ud = obj.userData;
+              if (ud.interactType === "market") {
+                currentTarget = { kind: "market" };
+                promptText = "🏪 [點擊 / E] 開啟島嶼市集（買賣商品）";
+              } else if (ud.interactType === "plot") {
+                const plot = ud.plotRef;
+                currentTarget = { kind: "plot", plot };
+                if (!plot.cropId) {
+                  const sid = state.subSelection.seed;
+                  const sCfg = CROPS[sid];
+                  promptText = `🌱 [點擊] 種植 ${sCfg.name} (剩餘 ${state.seeds[sid]} 顆)`;
+                } else if (plot.ripe) {
+                  promptText = `✨ [點擊] 採收 ${CROPS[plot.cropId].name}！`;
+                } else {
+                  const pct = Math.floor(plot.progress * 100);
+                  promptText = plot.watered
+                    ? `🌾 ${CROPS[plot.cropId].name} 生長中 (${pct}%)`
+                    : `💧 [點擊] 為 ${CROPS[plot.cropId].name} 澆水加速 (${pct}%)`;
+                }
+              } else if (ud.interactType === "cow") {
+                const cow = ud.cowRef;
+                currentTarget = { kind: "cow", cow };
+                promptText = cow.milkReady
+                  ? "🥛 [點擊] 擠取新鮮牛乳！"
+                  : `🐄 [點擊] 撫摸乳牛加速產乳 (${Math.floor((cow.milkTimer / getCowCycle()) * 100)}%)`;
+              } else if (ud.interactType === "chicken") {
+                const ch = ud.chickenRef;
+                currentTarget = { kind: "chicken", chicken: ch };
+                promptText = ch.eggReady
+                  ? "🥚 [點擊] 撿起土雞蛋！"
+                  : `🐔 [點擊] 餵食母雞加速下蛋 (${Math.floor((ch.eggTimer / getChickenCycle()) * 100)}%)`;
+              }
+            }
+          }
+        }
+
+        if (promptText) {
+          promptEl.textContent = promptText;
+          promptEl.classList.add("visible");
+          crosshairEl.classList.toggle("highlight", !!currentTarget);
+        } else {
+          promptEl.classList.remove("visible");
+          crosshairEl.classList.remove("highlight");
+        }
+      }
+
+      function performPrimaryAction() {
+        toolSwing = 1.0;
+
+        // Handle Fishing actions
+        if (fishing.state === "waiting") {
+          cancelFishing();
+          showToast("已收回釣竿");
+          return;
+        }
+        if (fishing.state === "biting") {
+          reelInFish();
+          return;
+        }
+
+        if (state.activeTool === "fish") {
+          if (currentTarget && currentTarget.kind === "water") {
+            startFishing(currentTarget.point);
+          } else {
+            showToast("請走向釣魚碼頭或海邊並瞄準水面！");
+          }
+          return;
+        }
+
+        if (!currentTarget) return;
+
+        // Market
+        if (currentTarget.kind === "market") {
+          SFX.click();
+          openMarketModal("sell");
+          return;
+        }
+
+        // Farm Plot interaction
+        if (currentTarget.kind === "plot") {
+          const plot = currentTarget.plot;
+          if (!plot.cropId) {
+            const sid = state.subSelection.seed;
+            if (state.seeds[sid] > 0) {
+              state.seeds[sid]--;
+              plot.cropId = sid;
+              plot.progress = 0.05;
+              plot.watered = false;
+              plot.ripe = false;
+              rebuildCropVisuals(plot);
+              SFX.click();
+              showToast(`🌱 已播種 ${CROPS[sid].name}`);
+              updateInventoryHUD();
+            } else {
+              showToast(`❌ ${CROPS[sid].name}種子不足，請按 B 到市集購買！`);
+            }
+          } else if (plot.ripe) {
+            const cId = plot.cropId;
+            state.inventory[cId]++;
+            plot.cropId = null;
+            plot.progress = 0;
+            plot.watered = false;
+            plot.ripe = false;
+            plot.soilMat.color.setHex(0x5c3a21);
+            rebuildCropVisuals(plot);
+            SFX.harvest();
+            addXP(18);
+            completeQuest("harvestCrop", "首次豐收農作物");
+            showToast(`🌾 收成 +1 ${CROPS[cId].name}！`);
+            updateInventoryHUD();
+          } else if (!plot.watered) {
+            plot.watered = true;
+            plot.soilMat.color.setHex(0x3b2313);
+            plot.progress = Math.min(1, plot.progress + 0.18);
+            SFX.splash();
+            showToast("💧 已澆水，作物生長加速！");
+          }
+          return;
+        }
+
+        // Cow interaction
+        if (currentTarget.kind === "cow") {
+          const cow = currentTarget.cow;
+          SFX.moo();
+          if (cow.milkReady) {
+            cow.milkReady = false;
+            cow.milkTimer = 0;
+            cow.milkIcon.visible = false;
+            state.inventory.milk++;
+            SFX.harvest();
+            addXP(22);
+            completeQuest("collectMilk", "收集新鮮牛乳");
+            showToast("🥛 獲得 +1 新鮮牛乳！");
+            updateInventoryHUD();
+          } else {
+            cow.milkTimer = Math.min(getCowCycle(), cow.milkTimer + 3.5);
+            showToast("💖 撫摸了乳牛！產乳進度提升");
+          }
+          return;
+        }
+
+        // Chicken interaction
+        if (currentTarget.kind === "chicken") {
+          const ch = currentTarget.chicken;
+          SFX.cluck();
+          if (ch.eggReady) {
+            ch.eggReady = false;
+            ch.eggTimer = 0;
+            ch.eggMesh.visible = false;
+            state.inventory.egg++;
+            SFX.harvest();
+            addXP(15);
+            completeQuest("collectEgg", "收集土雞蛋");
+            showToast("🥚 獲得 +1 土雞蛋！");
+            updateInventoryHUD();
+          } else {
+            ch.eggTimer = Math.min(getChickenCycle(), ch.eggTimer + 2.5);
+            showToast("🌾 餵食了母雞！下蛋進度提升");
+          }
+          return;
+        }
+
+        // Ground placement (Plot, Cow, Chicken, Structures)
+        if (currentTarget.kind === "ground") {
+          if (!currentTarget.valid) {
+            showToast("⚠️ 無法在此處建造，請選擇草地空曠處");
+            return;
+          }
+          const pt = currentTarget.point;
+
+          if (state.activeTool === "plot") {
+            const overlap = farmPlots.some((p) => Math.hypot(p.x - pt.x, p.z - pt.z) < 3.1);
+            if (overlap) {
+              showToast("⚠️ 這裡已經有農田了");
+              return;
+            }
+            if (!spendGold(15)) return;
+            createFarmPlot(pt.x, pt.z);
+            SFX.build();
+            addXP(15);
+            completeQuest("buildPlot", "開墾第一塊農田");
+            showToast("🟫 成功開墾一塊新農田！");
+          } else if (state.activeTool === "animal") {
+            const sub = state.subSelection.animal;
+            if (sub === "cow") {
+              if (!spendGold(75)) return;
+              createCow(pt.x, pt.z);
+              SFX.moo();
+              addXP(25);
+              showToast("🐄 購買並放置了乳牛！稍候即可擠牛乳");
+            } else {
+              if (!spendGold(40)) return;
+              createChicken(pt.x, pt.z);
+              SFX.cluck();
+              addXP(18);
+              showToast("🐔 購買並放置了母雞！稍候即可撿雞蛋");
+            }
+          } else if (state.activeTool === "build") {
+            const sub = state.subSelection.build;
+            const costs = { fence: 10, windmill: 120, barn: 150 };
+            if (!spendGold(costs[sub])) return;
+            createStructure(sub, pt.x, pt.z, player.yaw);
+            SFX.build();
+            addXP(sub === "fence" ? 8 : 40);
+            const names = { fence: "🪵 建造了木柵欄", windmill: "🌬️ 建造了風車磨坊（加速作物與被動收入！）", barn: "🏚️ 建造了紅穀倉（提升動物產能！）" };
+            showToast(names[sub]);
+          }
+        }
+      }
+
+      /* =========================================================
+         13. FISHING SYSTEM
+         ========================================================= */
+      function startFishing(point) {
+        fishing.state = "waiting";
+        fishing.timer = (2.4 + Math.random() * 2.8) / selectedChar.bonuses.fishSpeed;
+        fishing.targetPos.copy(point);
+        fishing.targetPos.y = -0.3;
+
+        if (!fishing.bobber) {
+          const bGroup = new THREE.Group();
+          const top = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshLambertMaterial({ color: 0xef4444 }));
+          top.position.y = 0.08;
+          const bot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+          bot.position.y = -0.06;
+          bGroup.add(top, bot);
+          fishing.bobber = bGroup;
+          scene.add(bGroup);
+
+          const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+          fishing.line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe2e8f0 }));
+          scene.add(fishing.line);
+        }
+        fishing.bobber.visible = true;
+        fishing.line.visible = true;
+        fishing.bobber.position.copy(fishing.targetPos);
+        SFX.splash();
+        showToast("🎣 拋竿成功！靜待魚群咬餌...");
+      }
+
+      function cancelFishing() {
+        fishing.state = "idle";
+        if (fishing.bobber) fishing.bobber.visible = false;
+        if (fishing.line) fishing.line.visible = false;
+        document.getElementById("fishing-banner").classList.remove("active");
+      }
+
+      function reelInFish() {
+        cancelFishing();
+        const roll = Math.random();
+        let caughtKey = "fish";
+        if (roll > 0.88) caughtKey = "goldenFish";
+        else if (roll > 0.62) caughtKey = "salmon";
+
+        state.inventory[caughtKey]++;
+        SFX.harvest();
+        addXP(28);
+        completeQuest("catchFish", "在海邊釣到鮮魚");
+        const prod = PRODUCTS[caughtKey];
+        showToast(`${prod.icon} 釣到了 ${prod.name}！`);
+        updateInventoryHUD();
+      }
+
+      /* =========================================================
+         14. ECONOMY, QUESTS, LEVELING & MARKET UI
+         ========================================================= */
+      function spendGold(amount) {
+        if (state.gold < amount) {
+          showToast(`💸 金幣不足！需要 $${amount}（可到市集賣出農漁牧產物）`);
+          return false;
+        }
+        state.gold -= amount;
+        updateStatsHUD();
+        return true;
+      }
+
+      function addXP(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpNext) {
+          state.xp -= state.xpNext;
+          state.level++;
+          state.xpNext = Math.floor(state.xpNext * 1.35);
+          state.gold += 50;
+          SFX.coin();
+          showToast(`🎉 升級至 Lv.${state.level}！獎勵 +$50 金幣`);
+        }
+        updateStatsHUD();
+      }
+
+      function completeQuest(key, label) {
+        if (state.quests[key]) return;
+        state.quests[key] = true;
+        state.gold += 30;
+        addXP(25);
+        showToast(`🏆 完成目標「${label}」(+30 金幣)`);
+        renderQuests();
+      }
+
+      function getCowCycle() {
+        const barnBoost = 1 + getBarnCount() * 0.2;
+        return 17 / (selectedChar.bonuses.animalSpeed * barnBoost);
+      }
+
+      function getChickenCycle() {
+        const barnBoost = 1 + getBarnCount() * 0.2;
+        return 12 / (selectedChar.bonuses.animalSpeed * barnBoost);
+      }
+
+      function getSellPrice(key) {
+        let price = PRODUCTS[key].sellPrice;
+        if (key === "fish" || key === "salmon" || key === "goldenFish") {
+          price = Math.round(price * selectedChar.bonuses.fishPrice);
+        }
+        return price;
+      }
+
+      /* =========================================================
+         15. HUD & MODAL RENDERING
+         ========================================================= */
+      function renderCharSelect() {
+        const grid = document.getElementById("char-grid");
+        grid.innerHTML = "";
+        CHARACTERS.forEach((ch) => {
+          const card = document.createElement("div");
+          card.className = "char-card" + (selectedChar.id === ch.id ? " selected" : "");
+          card.innerHTML = `
+            <div class="char-avatar" style="background:${ch.color}33; border:1px solid ${ch.color}88;">${ch.avatar}</div>
+            <h3 class="char-name">${ch.name}</h3>
+            <p class="char-role">${ch.role}</p>
+            <p class="char-desc">${ch.desc}</p>
+            <ul class="char-perks">
+              ${ch.perks.map((p) => `<li>${p}</li>`).join("")}
+            </ul>
+          `;
+          card.addEventListener("click", () => {
+            selectedChar = ch;
+            SFX.click();
+            renderCharSelect();
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      function renderQuests() {
+        const defs = [
+          ["buildPlot", "開墾第一塊農田"],
+          ["harvestCrop", "收成任何農作物"],
+          ["collectMilk", "養牛並擠取牛乳"],
+          ["collectEgg", "養雞並撿起雞蛋"],
+          ["catchFish", "在碼頭或海邊釣魚"],
+          ["sellItem", "在市集賣出商品賺金幣"]
+        ];
+        const list = document.getElementById("quest-list");
+        let doneCount = 0;
+        list.innerHTML = defs
+          .map(([k, txt]) => {
+            const done = state.quests[k];
+            if (done) doneCount++;
+            return `<li class="quest-item ${done ? "done" : ""}">${done ? "✅" : "⬜"} ${txt}</li>`;
+          })
+          .join("");
+        document.getElementById("quest-progress-text").textContent = `${doneCount}/${defs.length}`;
+      }
+
+      function renderHotbar() {
+        const bar = document.getElementById("hotbar");
+        bar.innerHTML = "";
+        HOTBAR_TOOLS.forEach((t, idx) => {
+          const slot = document.createElement("div");
+          slot.className = "hotbar-slot" + (state.activeTool === t.id ? " active" : "");
+          slot.innerHTML = `
+            <span class="slot-key">${idx + 1}</span>
+            <span class="slot-icon">${t.icon}</span>
+            <span class="slot-label">${t.label}</span>
+          `;
+          slot.addEventListener("click", () => selectTool(t.id));
+          bar.appendChild(slot);
+        });
+        renderSubSelector();
+      }
+
+      function renderSubSelector() {
+        const subEl = document.getElementById("sub-selector");
+        const opts = SUB_OPTIONS[state.activeTool];
+        if (!opts) {
+          subEl.classList.remove("visible");
+          subEl.innerHTML = "";
+          return;
+        }
+        subEl.classList.add("visible");
+        subEl.innerHTML = "";
+        opts.forEach((o) => {
+          const btn = document.createElement("button");
+          btn.className = "sub-option" + (state.subSelection[state.activeTool] === o.id ? " active" : "");
+          let extra = "";
+          if (state.activeTool === "seed") extra = ` (${state.seeds[o.id]})`;
+          btn.textContent = o.label + extra;
+          btn.addEventListener("click", () => {
+            state.subSelection[state.activeTool] = o.id;
+            SFX.click();
+            renderSubSelector();
+          });
+          subEl.appendChild(btn);
+        });
+      }
+
+      function selectTool(toolId) {
+        if (fishing.state !== "idle" && toolId !== "fish") cancelFishing();
+        state.activeTool = toolId;
+        SFX.click();
+        renderHotbar();
+        updateHeldToolVisual();
+      }
+
+      function updateInventoryHUD() {
+        const strip = document.getElementById("inv-strip");
+        const items = [
+          ["🌾", state.inventory.wheat, "小麥"],
+          ["🥕", state.inventory.carrot, "胡蘿蔔"],
+          ["🍓", state.inventory.strawberry, "草莓"],
+          ["🥛", state.inventory.milk, "牛乳"],
+          ["🥚", state.inventory.egg, "雞蛋"],
+          ["🐟", state.inventory.fish + state.inventory.salmon + state.inventory.goldenFish, "魚肉"]
+        ];
+        strip.innerHTML = items
+          .map(([ic, qty, name]) => `<span class="inv-chip" title="${name}">${ic} ${name} <b>${qty}</b></span>`)
+          .join("");
+        renderSubSelector();
+      }
+
+      function updateStatsHUD() {
+        document.getElementById("hud-gold").textContent = state.gold;
+        document.getElementById("modal-gold").textContent = state.gold;
+        document.getElementById("hud-level").textContent = `Lv.${state.level}`;
+        document.getElementById("hud-xp-fill").style.width = `${Math.min(100, (state.xp / state.xpNext) * 100)}%`;
+      }
+
+      function updateCountsHUD() {
+        document.getElementById("hud-plot-count").textContent = farmPlots.length;
+        document.getElementById("hud-cow-count").textContent = cows.length;
+        document.getElementById("hud-chicken-count").textContent = chickens.length;
+      }
+
+      function showToast(msg) {
+        const container = document.getElementById("toast-container");
+        const el = document.createElement("div");
+        el.className = "toast";
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = "0";
+          el.style.transition = "opacity 0.3s ease";
+          setTimeout(() => el.remove(), 300);
+        }, 2400);
+      }
+
+      /* Market Modal */
+      let marketTab = "sell";
+      const marketModal = document.getElementById("market-modal");
+
+      function isMarketOpen() {
+        return marketModal.classList.contains("open");
+      }
+
+      function openMarketModal(tab = "sell") {
+        marketTab = tab;
+        if (document.pointerLockElement) document.exitPointerLock();
+        marketModal.classList.add("open");
+        renderMarketModal();
+      }
+
+      function closeMarketModal() {
+        marketModal.classList.remove("open");
+      }
+
+      function toggleMarketModal() {
+        if (isMarketOpen()) closeMarketModal();
+        else openMarketModal("sell");
+      }
+
+      function renderMarketModal() {
+        document.getElementById("modal-gold").textContent = state.gold;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === marketTab));
+        const body = document.getElementById("market-body");
+        body.innerHTML = "";
+
+        if (marketTab === "sell") {
+          let totalVal = 0;
+          Object.keys(PRODUCTS).forEach((k) => {
+            totalVal += state.inventory[k] * getSellPrice(k);
+          });
+
+          const bar = document.createElement("div");
+          bar.className = "sell-all-bar";
+          bar.innerHTML = `
+            <span>🎒 背包所有產物總價值：<b style="color:var(--accent-gold);">$${totalVal}</b></span>
+            <button class="btn-sell" id="sell-all-btn" ${totalVal === 0 ? "disabled" : ""}>一鍵全部賣出 (+$${totalVal})</button>
+          `;
+          body.appendChild(bar);
+          bar.querySelector("#sell-all-btn").addEventListener("click", () => {
+            if (totalVal <= 0) return;
+            Object.keys(PRODUCTS).forEach((k) => { state.inventory[k] = 0; });
+            state.gold += totalVal;
+            SFX.coin();
+            addXP(Math.max(10, Math.floor(totalVal / 4)));
+            completeQuest("sellItem", "在市集賣出商品");
+            showToast(`💰 全部售出！賺取 +$${totalVal} 金幣`);
+            updateInventoryHUD();
+            updateStatsHUD();
+            renderMarketModal();
+          });
+
+          Object.entries(PRODUCTS).forEach(([k, p]) => {
+            const qty = state.inventory[k];
+            const price = getSellPrice(k);
+            const row = document.createElement("div");
+            row.className = "market-row";
+            row.innerHTML = `
+              <div class="market-info">
+                <div class="market-icon">${p.icon}</div>
+                <div>
+                  <div style="font-weight:700;">${p.name} <span style="color:var(--text-muted); font-size:12px;">(持有: ${qty})</span></div>
+                  <div style="font-size:12.5px; color:var(--accent-gold);">單價 $${price}</div>
+                </div>
+              </div>
+              <div class="market-actions">
+                <button class="btn-sell" data-sell-one="${k}" ${qty < 1 ? "disabled" : ""}>賣出 1 個</button>
+                <button class="btn-sell" data-sell-all="${k}" ${qty < 1 ? "disabled" : ""}>賣出全部</button>
+              </div>
+            `;
+            row.querySelector(`[data-sell-one="${k}"]`).addEventListener("click", () => {
+              state.inventory[k]--;
+              state.gold += price;
+              SFX.coin();
+              addXP(8);
+              completeQuest("sellItem", "在市集賣出商品");
+              updateInventoryHUD();
+              updateStatsHUD();
+              renderMarketModal();
+            });
+            row.querySelector(`[data-sell-all="${k}"]`).addEventListener("click", () => {
+              const earned = qty * price;
+              state.inventory[k] = 0;
+              state.gold += earned;
+              SFX.coin();
+              addXP(8 * qty);
+              completeQuest("sellItem", "在市集賣出商品");
+              updateInventoryHUD();
+              updateStatsHUD();
+              renderMarketModal();
+            });
+            body.appendChild(row);
+          });
+        } else {
+          // Buy Tab
+          const shopItems = [
+            { kind: "seed", id: "wheat", icon: "🌾", name: "小麥種子 ×3", desc: "生長迅速的基礎作物 (14秒成熟)", cost: CROPS.wheat.seedCost * 3, qty: 3 },
+            { kind: "seed", id: "carrot", icon: "🥕", name: "胡蘿蔔種子 ×3", desc: "高人氣根莖作物 (20秒成熟)", cost: CROPS.carrot.seedCost * 3, qty: 3 },
+            { kind: "seed", id: "strawberry", icon: "🍓", name: "草莓種子 ×3", desc: "高價甜美水果 (26秒成熟)", cost: CROPS.strawberry.seedCost * 3, qty: 3 },
+            { kind: "cow", icon: "🐄", name: "直接購買乳牛（隨機牧區）", desc: "定期產出新鮮牛乳，可撫摸加速", cost: 75 },
+            { kind: "chicken", icon: "🐔", name: "直接購買母雞（隨機牧區）", desc: "定期下出營養土雞蛋，可餵食加速", cost: 40 }
+          ];
+
+          shopItems.forEach((item) => {
+            const row = document.createElement("div");
+            row.className = "market-row";
+            row.innerHTML = `
+              <div class="market-info">
+                <div class="market-icon">${item.icon}</div>
+                <div>
+                  <div style="font-weight:700;">${item.name}</div>
+                  <div style="font-size:12.5px; color:var(--text-muted);">${item.desc}</div>
+                </div>
+              </div>
+              <div class="market-actions">
+                <button class="btn-buy" ${state.gold < item.cost ? "disabled" : ""}>購買 $${item.cost}</button>
+              </div>
+            `;
+            row.querySelector(".btn-buy").addEventListener("click", () => {
+              if (!spendGold(item.cost)) return;
+              SFX.coin();
+              if (item.kind === "seed") {
+                state.seeds[item.id] += item.qty;
+                showToast(`🌱 購買了 ${item.name}！`);
+              } else if (item.kind === "cow") {
+                const ang = Math.random() * Math.PI * 2;
+                const rad = 10 + Math.random() * 12;
+                createCow(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                SFX.moo();
+                showToast("🐄 新乳牛已加入你的島嶼牧場！");
+              } else if (item.kind === "chicken") {
+                const ang = Math.random() * Math.PI * 2;
+                const rad = 9 + Math.random() * 11;
+                createChicken(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                SFX.cluck();
+                showToast("🐔 新母雞已加入你的島嶼牧場！");
+              }
+              updateInventoryHUD();
+              renderMarketModal();
+            });
+            body.appendChild(row);
+          });
+        }
+      }
+
+      /* =========================================================
+         16. TIME OF DAY LIGHTING & SKY COLOR INTERPOLATION
+         ========================================================= */
+      const TIME_KEYS = [
+        { h: 0, top: 0x020617, bot: 0x0f172a, fog: 0x0b1120, sea: 0x0c2340, sun: 0x1e293b, sunInt: 0.2, hemiSky: 0x334155, hemiGnd: 0x0f172a, hemiInt: 0.45, glow: 0.05 },
+        { h: 5.5, top: 0x1e1b4b, bot: 0xfb7185, fog: 0xfda4af, sea: 0x1e40af, sun: 0xfdba74, sunInt: 0.65, hemiSky: 0xfecdd3, hemiGnd: 0x365314, hemiInt: 0.58, glow: 0.65 },
+        { h: 8.5, top: 0x2563eb, bot: 0xbae6fd, fog: 0x93c5fd, sea: 0x0ea5e9, sun: 0xfff5db, sunInt: 1.25, hemiSky: 0xdff6ff, hemiGnd: 0x3b6e35, hemiInt: 0.78, glow: 0.4 },
+        { h: 16.0, top: 0x1d4ed8, bot: 0x93c5fd, fog: 0xbae6fd, sea: 0x0284c7, sun: 0xfff3c4, sunInt: 1.2, hemiSky: 0xe0f2fe, hemiGnd: 0x3f6212, hemiInt: 0.75, glow: 0.45 },
+        { h: 18.2, top: 0x311042, bot: 0xf97316, fog: 0xfb923c, sea: 0x1e3a8a, sun: 0xfb923c, sunInt: 0.8, hemiSky: 0xfed7aa, hemiGnd: 0x451a03, hemiInt: 0.55, glow: 0.85 },
+        { h: 20.5, top: 0x020617, bot: 0x1e293b, fog: 0x0f172a, sea: 0x0f2942, sun: 0x475569, sunInt: 0.25, hemiSky: 0x334155, hemiGnd: 0x0f172a, hemiInt: 0.45, glow: 0.08 },
+        { h: 24.0, top: 0x020617, bot: 0x0f172a, fog: 0x0b1120, sea: 0x0c2340, sun: 0x1e293b, sunInt: 0.2, hemiSky: 0x334155, hemiGnd: 0x0f172a, hemiInt: 0.45, glow: 0.05 }
+      ];
+
+      const tmpColorA = new THREE.Color();
+      const tmpColorB = new THREE.Color();
+
+      function updateDayNightCycle(dt) {
+        if (gameStarted && state.autoTime) {
+          state.timeOfDay = (state.timeOfDay + dt * state.timeSpeed) % 24;
+        }
+        const h = state.timeOfDay;
+
+        // Find surrounding keyframes
+        let k0 = TIME_KEYS[0];
+        let k1 = TIME_KEYS[TIME_KEYS.length - 1];
+        for (let i = 0; i < TIME_KEYS.length - 1; i++) {
+          if (h >= TIME_KEYS[i].h && h <= TIME_KEYS[i + 1].h) {
+            k0 = TIME_KEYS[i];
+            k1 = TIME_KEYS[i + 1];
+            break;
+          }
+        }
+        const span = Math.max(0.001, k1.h - k0.h);
+        const t = (h - k0.h) / span;
+
+        const lerpC = (target, c0, c1) => {
+          tmpColorA.setHex(c0);
+          tmpColorB.setHex(c1);
+          target.copy(tmpColorA).lerp(tmpColorB, t);
+        };
+
+        lerpC(skyUniforms.topColor.value, k0.top, k1.top);
+        lerpC(skyUniforms.bottomColor.value, k0.bot, k1.bot);
+        lerpC(scene.fog.color, k0.fog, k1.fog);
+        lerpC(oceanMat.color, k0.sea, k1.sea);
+        lerpC(sunLight.color, k0.sun, k1.sun);
+        lerpC(hemiLight.color, k0.hemiSky, k1.hemiSky);
+        lerpC(hemiLight.groundColor, k0.hemiGnd, k1.hemiGnd);
+
+        sunLight.intensity = k0.sunInt + (k1.sunInt - k0.sunInt) * t;
+        hemiLight.intensity = k0.hemiInt + (k1.hemiInt - k0.hemiInt) * t;
+        skyUniforms.glowStrength.value = k0.glow + (k1.glow - k0.glow) * t;
+
+        // Orbit Sun & Moon
+        const sunAngle = ((h - 6) / 24) * Math.PI * 2;
+        const sunPos = new THREE.Vector3(
+          Math.cos(sunAngle) * 160,
+          Math.sin(sunAngle) * 140,
+          -55
+        );
+        sunMesh.position.copy(sunPos);
+        sunMesh.visible = sunPos.y > -20;
+
+        const moonPos = sunPos.clone().negate();
+        moonMesh.position.copy(moonPos);
+        moonMesh.visible = moonPos.y > -15;
+
+        if (sunPos.y > 0) {
+          sunLight.position.copy(sunPos).multiplyScalar(0.6);
+          skyUniforms.sunDir.value.copy(sunPos).normalize();
+        } else {
+          sunLight.position.copy(moonPos).multiplyScalar(0.6);
+          skyUniforms.sunDir.value.copy(moonPos).normalize();
+        }
+
+        // Stars & Night Lights
+        const isNight = h >= 19.2 || h <= 5.4;
+        const nightFactor = isNight ? 1.0 : (h > 17.5 ? (h - 17.5) / 1.7 : (h < 6.5 ? (6.5 - h) / 1.1 : 0));
+        starMat.opacity = Math.max(0, Math.min(1, nightFactor));
+        nightGlowMaterials.forEach((m) => {
+          m.emissiveIntensity = 0.08 + nightFactor * 1.4;
+        });
+
+        // Update Time HUD
+        const hh = Math.floor(h).toString().padStart(2, "0");
+        const mm = Math.floor((h % 1) * 60).toString().padStart(2, "0");
+        document.getElementById("time-clock").textContent = `${hh}:${mm}`;
+
+        let phase = "白天";
+        let icon = "☀️";
+        if (h >= 5 && h < 8) { phase = "清晨"; icon = "🌅"; }
+        else if (h >= 8 && h < 17) { phase = "白天"; icon = "☀️"; }
+        else if (h >= 17 && h < 19.5) { phase = "黃昏"; icon = "🌇"; }
+        else { phase = "夜晚"; icon = "🌙"; }
+        document.getElementById("time-phase").textContent = phase;
+        document.getElementById("time-icon").textContent = icon;
+      }
+
+      /* =========================================================
+         17. START GAME & INITIAL STARTER FARM
+         ========================================================= */
+      function startGame() {
+        gameStarted = true;
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("hud").classList.add("active");
+
+        // Apply Character Bonuses
+        state.gold = selectedChar.startGold;
+        state.seeds = { ...selectedChar.startSeeds };
+        document.getElementById("hud-avatar").textContent = selectedChar.avatar;
+        document.getElementById("hud-avatar").style.background = `${selectedChar.color}33`;
+        document.getElementById("hud-char-name").textContent = `${selectedChar.role} ${selectedChar.name}`;
+
+        // Spawn a couple starter items so the island looks welcoming immediately
+        createFarmPlot(-8, 6);
+        createFarmPlot(-12, 6);
+        createCow(12, 5);
+        if (selectedChar.startChicken) {
+          createChicken(8, -5);
+        } else {
+          createChicken(10, -6);
+        }
+
+        // Player starting position looking toward central plaza & market
+        player.x = 0;
+        player.z = 11;
+        player.yaw = 0;
+        player.pitch = -0.04;
+
+        updateHeldToolVisual();
+        renderHotbar();
+        renderQuests();
+        updateInventoryHUD();
+        updateStatsHUD();
+        updateCountsHUD();
+        SFX.click();
+        showToast(`🏝️ 歡迎登島，${selectedChar.name}！試著點擊畫面環視四周吧`);
+      }
+
+      /* =========================================================
+         18. MAIN ANIMATION & SIMULATION LOOP
+         ========================================================= */
+      let lastTime = performance.now();
+      let previewAngle = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // 1. Ocean gentle waves
+        const posAttr = oceanGeo.attributes.position;
+        const waveTime = now * 0.0014;
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const vz = posAttr.getZ(i);
+          if (Math.abs(vx) < 180 && Math.abs(vz) < 180) {
+            posAttr.setY(i, oceanBaseY[i] + Math.sin(vx * 0.09 + waveTime) * 0.16 + Math.cos(vz * 0.09 + waveTime * 1.1) * 0.16);
+          }
+        }
+        posAttr.needsUpdate = true;
+
+        // 2. Clouds drift
+        clouds.forEach((c) => {
+          c.userData.angle += dt * c.userData.speed;
+          c.position.x = Math.cos(c.userData.angle) * c.userData.dist;
+          c.position.z = Math.sin(c.userData.angle) * c.userData.dist;
+          c.lookAt(0, c.userData.y, 0);
+        });
+
+        // 3. Sharks Circling Island
+        sharks.forEach((s) => {
+          const u = s.userData;
+          u.angle += dt * u.speed;
+          const nx = Math.cos(u.angle) * u.radius;
+          const nz = Math.sin(u.angle) * u.radius;
+          const tangentAngle = u.angle + (u.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+          s.position.set(nx, -0.3 + Math.sin(now * 0.004 + u.radius) * 0.08, nz);
+          s.rotation.y = -tangentAngle + Math.PI / 2;
+          u.tailPivot.rotation.y = Math.sin(now * 0.009 + u.radius) * 0.35;
+        });
+
+        // 4. Cruise Ship Circling Island + Funnel Smoke
+        {
+          const u = cruiseShip.userData;
+          u.angle += dt * u.speed;
+          const sx = Math.cos(u.angle) * u.radius;
+          const sz = Math.sin(u.angle) * u.radius;
+          cruiseShip.position.set(sx, -0.4 + Math.sin(now * 0.0018) * 0.12, sz);
+          cruiseShip.rotation.y = -u.angle;
+
+          u.smokeTimer += dt;
+          if (u.smokeTimer > 0.45) {
+            u.smokeTimer = 0;
+            const puff = new THREE.Mesh(
+              new THREE.SphereGeometry(0.65, 8, 8),
+              new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 })
+            );
+            const worldFunnel = new THREE.Vector3(0, 11.8, -3.5).applyMatrix4(cruiseShip.matrixWorld);
+            puff.position.copy(worldFunnel);
+            puff.userData = { life: 0 };
+            scene.add(puff);
+            smokeParticles.push(puff);
+          }
+        }
+
+        // Update Smoke Particles
+        for (let i = smokeParticles.length - 1; i >= 0; i--) {
+          const p = smokeParticles[i];
+          p.userData.life += dt;
+          p.position.y += dt * 1.8;
+          p.scale.addScalar(dt * 0.55);
+          p.material.opacity = Math.max(0, 0.55 - p.userData.life * 0.18);
+          if (p.userData.life > 3.0) {
+            scene.remove(p);
+            smokeParticles.splice(i, 1);
+          }
+        }
+
+        // 5. Time of Day Background
+        updateDayNightCycle(dt);
+
+        if (!gameStarted) {
+          // Orbit showcase camera around the circular island on title screen
+          previewAngle += dt * 0.14;
+          camera.position.set(Math.cos(previewAngle) * 62, 24, Math.sin(previewAngle) * 62);
+          camera.lookAt(0, 2, 0);
+          renderer.render(scene, camera);
+          return;
+        }
+
+        // 6. Crop Growth & Structures (Windmills)
+        const windmillBonus = 1 + getWindmillCount() * 0.25;
+        farmPlots.forEach((plot) => {
+          if (plot.cropId && !plot.ripe) {
+            const cfg = CROPS[plot.cropId];
+            const waterMult = plot.watered ? 1.5 : 1.0;
+            const oldStage = Math.floor(plot.progress * 3);
+            plot.progress += (dt / cfg.growTime) * selectedChar.bonuses.cropSpeed * windmillBonus * waterMult;
+            if (plot.progress >= 1) {
+              plot.progress = 1;
+              plot.ripe = true;
+              rebuildCropVisuals(plot);
+            } else if (Math.floor(plot.progress * 3) !== oldStage) {
+              rebuildCropVisuals(plot);
+            }
+          }
+        });
+
+        structures.forEach((st) => {
+          if (st.type === "windmill" && st.blades) {
+            st.blades.rotation.z += dt * 1.4;
+            st.timer += dt;
+            if (st.timer >= 15) {
+              st.timer = 0;
+              state.gold += 5;
+              updateStatsHUD();
+            }
+          }
+        });
+
+        // 7. Cows & Chickens AI + Milk/Egg Production
+        const cowCycle = getCowCycle();
+        cows.forEach((c) => {
+          c.walkTimer -= dt;
+          if (c.walkTimer <= 0) {
+            c.walkTimer = 2.5 + Math.random() * 3.5;
+            const toHome = Math.hypot(c.homeX - c.x, c.homeZ - c.z);
+            c.dirAngle = toHome > 4.5 ? Math.atan2(c.homeZ - c.z, c.homeX - c.x) : Math.random() * Math.PI * 2;
+          }
+          const nx = c.x + Math.cos(c.dirAngle) * dt * 0.9;
+          const nz = c.z + Math.sin(c.dirAngle) * dt * 0.9;
+          if (Math.hypot(nx, nz) < ISLAND_RADIUS - 2.5) {
+            c.x = nx;
+            c.z = nz;
+          } else {
+            c.dirAngle += Math.PI;
+          }
+          c.group.position.set(c.x, 0.9, c.z);
+          c.group.rotation.y = -c.dirAngle + Math.PI / 2;
+
+          if (!c.milkReady) {
+            c.milkTimer += dt;
+            if (c.milkTimer >= cowCycle) {
+              c.milkReady = true;
+              c.milkIcon.visible = true;
+            }
+          } else {
+            c.milkIcon.position.y = 2.35 + Math.sin(now * 0.005) * 0.14;
+            c.milkIcon.rotation.y += dt * 1.6;
+          }
+        });
+
+        const chCycle = getChickenCycle();
+        chickens.forEach((ch) => {
+          ch.walkTimer -= dt;
+          if (ch.walkTimer <= 0) {
+            ch.walkTimer = 1.4 + Math.random() * 2.5;
+            const toHome = Math.hypot(ch.homeX - ch.x, ch.homeZ - ch.z);
+            ch.dirAngle = toHome > 4.0 ? Math.atan2(ch.homeZ - ch.z, ch.homeX - ch.x) : Math.random() * Math.PI * 2;
+          }
+          const nx = ch.x + Math.cos(ch.dirAngle) * dt * 1.25;
+          const nz = ch.z + Math.sin(ch.dirAngle) * dt * 1.25;
+          if (Math.hypot(nx, nz) < ISLAND_RADIUS - 2.2) {
+            ch.x = nx;
+            ch.z = nz;
+          } else {
+            ch.dirAngle += Math.PI;
+          }
+          ch.group.position.set(ch.x, 0.9 + Math.abs(Math.sin(now * 0.008)) * 0.06, ch.z);
+          ch.group.rotation.y = -ch.dirAngle + Math.PI / 2;
+
+          if (!ch.eggReady) {
+            ch.eggTimer += dt;
+            if (ch.eggTimer >= chCycle) {
+              ch.eggReady = true;
+              ch.eggMesh.visible = true;
+            }
+          } else {
+            ch.eggMesh.rotation.y += dt * 1.4;
+          }
+        });
+
+        // 8. Fishing Simulation
+        if (fishing.state === "waiting") {
+          fishing.timer -= dt;
+          fishing.bobber.position.y = -0.3 + Math.sin(now * 0.006) * 0.08;
+          if (fishing.timer <= 0) {
+            fishing.state = "biting";
+            fishing.timer = 3.2; // window to reel in
+            SFX.bite();
+            document.getElementById("fishing-banner").classList.add("active");
+          }
+        } else if (fishing.state === "biting") {
+          fishing.timer -= dt;
+          fishing.bobber.position.y = -0.52 + Math.sin(now * 0.025) * 0.14;
+          if (fishing.timer <= 0) {
+            cancelFishing();
+            showToast("💨 魚兒游走了！下次看到提示再快一點收竿");
+          }
+        }
+
+        // 9. First-Person Player Movement & Physics
+        if (!isMarketOpen()) {
+          let moveForward = 0;
+          let moveRight = 0;
+          if (keys["KeyW"] || keys["ArrowUp"]) moveForward += 1;
+          if (keys["KeyS"] || keys["ArrowDown"]) moveForward -= 1;
+          if (keys["KeyD"] || keys["ArrowRight"]) moveRight += 1;
+          if (keys["KeyA"] || keys["ArrowLeft"]) moveRight -= 1;
+
+          const speed = 7.4 * selectedChar.bonuses.moveSpeed;
+          if (moveForward !== 0 || moveRight !== 0) {
+            const len = Math.hypot(moveForward, moveRight);
+            moveForward /= len;
+            moveRight /= len;
+
+            const sinY = Math.sin(player.yaw);
+            const cosY = Math.cos(player.yaw);
+            const dx = (-sinY * moveForward + cosY * moveRight) * speed * dt;
+            const dz = (-cosY * moveForward - sinY * moveRight) * speed * dt;
+
+            if (isWalkable(player.x + dx, player.z)) player.x += dx;
+            if (isWalkable(player.x, player.z + dz)) player.z += dz;
+            player.bobPhase += dt * 11;
+          } else {
+            player.bobPhase = 0;
+          }
+
+          // Gravity & Grounding
+          const groundY = getGroundHeight(player.x, player.z);
+          player.vy -= 18 * dt;
+          player.y += player.vy * dt;
+          if (player.y <= groundY) {
+            player.y = groundY;
+            player.vy = 0;
+            player.grounded = true;
+          }
+        }
+
+        // Smooth Zoom FOV
+        if (Math.abs(player.fov - player.targetFov) > 0.05) {
+          player.fov += (player.targetFov - player.fov) * Math.min(1, dt * 12);
+          camera.fov = player.fov;
+          camera.updateProjectionMatrix();
+        }
+
+        // Update Camera Position & First-Person Rotation
+        const bobOffset = player.grounded ? Math.sin(player.bobPhase) * 0.055 : 0;
+        camera.position.set(player.x, player.y + player.eyeHeight + bobOffset, player.z);
+        camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
+
+        // Held Tool Swing Animation
+        if (toolSwing > 0) {
+          toolSwing = Math.max(0, toolSwing - dt * 5.5);
+        }
+        heldGroup.rotation.x = -Math.sin(toolSwing * Math.PI) * 0.65;
+        heldGroup.position.y = -0.34 + Math.sin(player.bobPhase) * 0.012;
+
+        // Update Fishing Line after camera & heldGroup matrices update
+        if (fishing.line && fishing.line.visible) {
+          camera.updateMatrixWorld(true);
+          const rodTipWorld = new THREE.Vector3(-0.02, 0.25, -0.43).applyMatrix4(heldGroup.matrixWorld);
+          const pts = fishing.line.geometry.attributes.position;
+          pts.setXYZ(0, rodTipWorld.x, rodTipWorld.y, rodTipWorld.z);
+          pts.setXYZ(1, fishing.bobber.position.x, fishing.bobber.position.y, fishing.bobber.position.z);
+          pts.needsUpdate = true;
+        }
+
+        // Raycast Target Update
+        updateTargetRay();
+
+        renderer.render(scene, camera);
+      }
+
+      /* =========================================================
+         19. UI EVENT BINDINGS & INIT
+         ========================================================= */
+      renderCharSelect();
+      document.getElementById("start-game-btn").addEventListener("click", startGame);
+
+      document.getElementById("btn-open-market").addEventListener("click", () => openMarketModal("sell"));
+      document.getElementById("close-market-btn").addEventListener("click", closeMarketModal);
+      marketModal.addEventListener("click", (e) => {
+        if (e.target === marketModal) closeMarketModal();
+      });
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          marketTab = btn.dataset.tab;
+          SFX.click();
+          renderMarketModal();
+        });
+      });
+
+      document.getElementById("btn-zoom-in").addEventListener("click", () => adjustZoom(-8));
+      document.getElementById("btn-zoom-out").addEventListener("click", () => adjustZoom(8));
+
+      document.getElementById("btn-sound").addEventListener("click", (e) => {
+        soundEnabled = !soundEnabled;
+        e.currentTarget.textContent = soundEnabled ? "🔊 音效" : "🔇 靜音";
+      });
+
+      document.getElementById("btn-time-auto").addEventListener("click", (e) => {
+        state.autoTime = !state.autoTime;
+        e.currentTarget.classList.toggle("active", state.autoTime);
+        showToast(state.autoTime ? "⏱️ 已開啟時間自動日夜輪替" : "⏸️ 已暫停時間流逝");
+      });
+
+      document.querySelectorAll("[data-set-time]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.timeOfDay = parseFloat(btn.dataset.setTime);
+          SFX.click();
+          showToast(`🕒 已切換至 ${btn.textContent} 時段`);
+        });
+      });
+
+      document.getElementById("quest-toggle").addEventListener("click", () => {
+        const list = document.getElementById("quest-list");
+        list.style.display = list.style.display === "none" ? "flex" : "none";
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
